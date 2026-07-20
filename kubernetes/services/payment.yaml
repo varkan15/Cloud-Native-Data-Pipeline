@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment
+  labels:
+    app: payment
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: payment
+  template:
+    metadata:
+      labels:
+        app: payment
+    spec:
+      containers:
+      - name: payment
+        image: cloud_new-payment:latest
+        imagePullPolicy: IfNotPresent
+
+        env:
+        - name: KAFKA_BROKER
+          valueFrom:
+            configMapKeyRef:
+              name: pipeline-config
+              key: KAFKA_BROKER
+
+        - name: REDIS_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: pipeline-config
+              key: REDIS_HOST
+
+        - name: REDIS_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: pipeline-config
+              key: REDIS_PORT

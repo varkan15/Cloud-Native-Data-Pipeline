@@ -1,0 +1,173 @@
+version: '3.8'
+
+services:
+  producer:
+    build: ./producer
+    volumes:
+      - ./producer:/app
+      - ./config:/app/config
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_BROKER: kafka:9092
+      REDIS_HOST: redis
+    networks:
+      - pipeline-network
+  
+  approver:
+    build: ./approver
+    volumes:
+      - ./approver:/app
+      - ./config:/app/config
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_BROKER: kafka:9092
+    networks:
+      - pipeline-network 
+  
+  payment:
+    build: ./payment_generator
+    volumes:
+      - ./payment_generator:/app
+      - ./config:/app/config
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_BROKER: kafka:9092
+    networks:
+      - pipeline-network
+
+  kafka:
+    image: confluentinc/cp-kafka:latest
+    container_name: kafka
+    ports:
+      - "9092:9092"    
+    environment:
+      KAFKA_KRAFT_MODE: 'true'
+
+      CLUSTER_ID : V6z9ZedAQ12wiJxJxJspkw
+      KAFKA_NODE_ID: 1
+
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+    networks:
+      - pipeline-network
+  
+  kafka-exporter:
+    image: danielqsj/kafka-exporter
+    container_name: kafka-exporter
+    command: ["--kafka.server=kafka:9092"]
+    depends_on:
+      - kafka
+    networks:
+      - pipeline-network
+
+  redis:
+    image: redis:latest
+    container_name: redis
+    command: redis-server --appendonly yes --appendfsync everysec
+    ports:
+      - "6379:6379"
+    networks:
+      - pipeline-network
+    volumes:
+      - redis-data:/data
+  
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    networks:
+      - pipeline-network
+    volumes:
+      - grafana-storage:/var/lib/grafana
+  
+  spark-master:
+    image: spark-kafka:3.5.1
+    container_name: spark-master
+    ports:
+      - "7077:7077"
+      - "8081:8081"
+    environment:
+      - SPARK_MODE=master
+      - SPARK_MASTER_PORT=7077
+      - SPARK_MASTER_WEBUI_PORT=8081
+    networks:
+      - pipeline-network
+    volumes:
+      - ./metrics.properties:/opt/bitnami/spark/conf/metrics.properties
+  
+  spark-worker:
+    image: spark-kafka:3.5.1
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_CORES=2
+      - SPARK_WORKER_MEMORY=2g
+    networks:
+      - pipeline-network
+    volumes:
+      - ./checkpoints:/checkpoints
+      - ./metrics.properties:/opt/bitnami/spark/conf/metrics.properties
+      - ./config:/app/config
+
+  spark-driver:
+    image: spark-kafka:3.5.1
+    container_name: spark-driver
+    depends_on:
+      - spark-master
+    volumes:
+      - ./:/app
+      - ./checkpoints:/checkpoints
+      - ./metrics.properties:/opt/bitnami/spark/conf/metrics.properties
+      - ./config:/app/config
+    environment:
+      - SPARK_MASTER_URL=spark://spark-master:7077
+    networks:
+      - pipeline-network
+    stdin_open: true
+    tty: true
+  
+  prometheus:
+    image: prom/prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    networks:
+      - pipeline-network
+  
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    ports:
+      - "8090:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    privileged: true
+    networks:
+      - pipeline-network
+
+networks:
+  pipeline-network:
+    name: pipeline-network
+    driver: bridge
+
+volumes:
+  grafana-storage:
+    driver: local
+  redis-data:
+    driver: local

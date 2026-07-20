@@ -1,0 +1,143 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark-driver-metrics
+spec:
+  selector:
+    app: spark-streaming
+  ports:
+  - name: metrics
+    port: 4040
+    targetPort: 4040
+
+---
+
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+
+metadata:
+  name: spark-streaming
+  namespace: default
+
+spec:
+  type: Python
+  mode: cluster
+
+  image: spark-kafka:3.5.1
+  imagePullPolicy: IfNotPresent
+
+  mainApplicationFile: local:///app/spark_driver.py
+
+  sparkVersion: "3.5.1"
+
+  restartPolicy:
+    type: Always
+
+  sparkConf:
+    spark.dynamicAllocation.enabled: "true"
+    spark.dynamicAllocation.minExecutors: "1"
+    spark.dynamicAllocation.initialExecutors: "2"
+    spark.dynamicAllocation.maxExecutors: "6"
+
+    spark.sql.shuffle.partitions: "8"
+    spark.sql.streaming.metricsEnabled: "true"
+    spark.metrics.conf: "/opt/bitnami/spark/conf/metrics.properties"
+    spark.ui.prometheus.enabled: "true"
+
+    spark.hadoop.fs.s3a.endpoint: http://minio:9000
+    spark.hadoop.fs.s3a.path.style.access: "true"
+    spark.hadoop.fs.s3a.connection.ssl.enabled: "false"
+    spark.hadoop.fs.s3a.impl: org.apache.hadoop.fs.s3a.S3AFileSystem
+    spark.hadoop.fs.s3a.aws.credentials.provider: org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider
+
+
+
+  driver:
+    cores: 1
+    memory: "1g"
+
+    serviceAccount: spark-operator-spark
+
+    labels:
+      app: spark-streaming
+
+    env:
+    - name: HADOOP_USER_NAME
+      value: "spark"
+
+    - name: KAFKA_BROKER
+      valueFrom:
+        configMapKeyRef:
+          name: pipeline-config
+          key: KAFKA_BROKER
+
+    - name: REDIS_HOST
+      valueFrom:
+        configMapKeyRef:
+          name: pipeline-config
+          key: REDIS_HOST
+
+    - name: REDIS_PORT
+      valueFrom:
+        configMapKeyRef:
+          name: pipeline-config
+          key: REDIS_PORT
+    
+    - name: AWS_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: minio-secret
+          key: MINIO_ROOT_USER
+
+    - name: AWS_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: minio-secret
+          key: MINIO_ROOT_PASSWORD
+    
+    ports:
+    - containerPort: 4040
+      name: metrics
+      protocol: TCP
+
+  executor:
+
+    cores: 1
+    memory: "512m"
+
+    labels:
+      app: spark-executor
+
+    env:
+    - name: HADOOP_USER_NAME
+      value: "spark"
+
+    - name: KAFKA_BROKER
+      valueFrom:
+        configMapKeyRef:
+          name: pipeline-config
+          key: KAFKA_BROKER
+
+    - name: REDIS_HOST
+      valueFrom:
+        configMapKeyRef:
+          name: pipeline-config
+          key: REDIS_HOST
+
+    - name: REDIS_PORT
+      valueFrom:
+        configMapKeyRef:
+          name: pipeline-config
+          key: REDIS_PORT
+    
+    - name: AWS_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: minio-secret
+          key: MINIO_ROOT_USER
+
+    - name: AWS_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: minio-secret
+          key: MINIO_ROOT_PASSWORD

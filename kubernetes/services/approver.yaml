@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: approver
+  labels:
+    app: approver
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: approver
+  template:
+    metadata:
+      labels:
+        app: approver
+    spec:
+      containers:
+      - name: approver
+        image: cloud_new-approver:latest
+        imagePullPolicy: IfNotPresent
+
+        env:
+        - name: KAFKA_BROKER
+          valueFrom:
+            configMapKeyRef:
+              name: pipeline-config
+              key: KAFKA_BROKER
+
+        - name: REDIS_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: pipeline-config
+              key: REDIS_HOST
+
+        - name: REDIS_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: pipeline-config
+              key: REDIS_PORT

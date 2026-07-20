@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environment
+.venv/
+
+# Spark
+spark-image/jars/
+checkpoints/
+spark-warehouse/
+metastore_db/
+
+# IDE
+.vscode/
+.idea/
+
+# Data
+*.csv
+*.parquet
+
+# Runtime data
+grafana_data/
+prometheus_data/
+redis_data/
+
+# Environment
+.env
